@@ -1,0 +1,166 @@
+CMPS103 - Car Service Center - Phase 2 - Test Files Description
+================================================================
+
+Input format (Doc[1], "Input File Format"):
+    N_DU N_MU N_EU N_WU [N_RU RB_Speed]
+    WB_Cap
+    Pcancel Presc
+    M
+    VT CID PT DD [VIP tier | COMBO duration | REMOTE km]     (M lines, sorted by VT)
+The parts in [ ] are the bonus extensions and are optional (see Bonus_20cars.txt).
+
+Each input file FileN_XXXcars.txt has its output in FileN_XXXcars_output.txt.
+The diagnosis unit draws each car's services, durations and SS/FS type at random
+(as the description requires), and cancellations/rescheduling are random too,
+so running a file again gives a different but equally valid output.
+
+How to run one file:
+    - from the menu: choose a mode, then type the input and output file names, or
+    - batch (silent):  CarServiceCenter File1_100cars.txt File1_100cars_output.txt
+
+Every output was checked automatically for:
+    - one line per car, each car exactly once
+    - sorted descending by FT (FT = CT for cancelled cars)
+    - FT = VT + TW + TS on every line
+    - cancelled cars have TS = 0; finished cars have TS > 0 and TW >= DD
+    - a rescheduled car's PT is larger than its original PT
+    - bonus: each car carries its tag (VIP / COMBO / REMOTE), VIP and remote
+      cars are never cancelled, a remote car has PT = VT and TS = DD
+
+----------------------------------------------------------------------------------
+File1_100cars.txt  -  CANCELLATION & RESCHEDULING SCENARIO (the illustration file)
+----------------------------------------------------------------------------------
+Bays: 3 DU, 2 MU, 2 EU, 1 WU (WB_Cap = 2)     Pcancel = 30     Presc = 45
+Arrivals: VT 1..60; about 40% early, 35% late, 25% on time; DD 1..3
+
+What it tests:
+    - High Pcancel: LATE cars cancel while waiting (a random car anywhere in LATE,
+      not just the first), and cars cancel right after diagnosis. Both cases appear
+      in the output as State = C with FT = cancel time and TS = 0.
+    - High Presc with many early cars: early cars are taken out of ERLY, get a new
+      PT (> old PT) and a new VT (> current time), go back to IDLE and arrive again.
+      In the output their PT/VT differ from the input file.
+    - A car reschedules at most twice, so the run always ends.
+    - Best viewed in interactive mode: the CNCL list grows and ERLY cars disappear
+      and come back.
+
+----------------------------------------------------------------------------------
+File2_150cars.txt  -  BALANCED NORMAL DAY (reference run)
+----------------------------------------------------------------------------------
+Bays: 4 DU, 4 MU, 3 EU, 2 WU (WB_Cap = 3)     Pcancel = 5      Presc = 5
+Arrivals: VT 1..100; 30% early, 25% late, 45% on time; DD 1..4
+
+What it tests:
+    - The normal flow IDLE -> ERLY/LATE/REDY -> DIAG -> WAIT -> SERV -> FNSH with
+      a load the center can handle; queues stay short.
+    - SS cars follow their service order; FS cars join the waiting list with the
+      smallest total waiting service time.
+    - Wash bays take up to 3 cars at a time (free WB list shows remaining capacity).
+    - A few cancellations / reschedules, so all lists are exercised.
+
+----------------------------------------------------------------------------------
+File3_200cars.txt  -  DIAGNOSIS BOTTLENECK
+----------------------------------------------------------------------------------
+Bays: 3 DU, 6 MU, 5 EU, 3 WU (WB_Cap = 3)     Pcancel = 10     Presc = 10
+Arrivals: VT 1..220; 30% early, 30% late; long diagnosis DD 3..6
+
+What it tests:
+    - Only 3 diagnosis bays with long DD: the REDY list builds up and diagnosis
+      bay utilization (DB) is close to 100%, while service bays are mostly idle.
+    - Because REDY is rarely empty, the "pull up to 3 early cars" rule rarely fires.
+    - Late cars wait for 3 on-time cars to enter REDY, and at most 2 move per step.
+    - Shows that TW (which includes waiting for and doing diagnosis) dominates.
+
+----------------------------------------------------------------------------------
+File4_250cars.txt  -  SERVICE BOTTLENECK (MECHANICAL) + LARGE WASH BAY
+----------------------------------------------------------------------------------
+Bays: 6 DU, 2 MU, 2 EU, 1 WU (WB_Cap = 4)     Pcancel = 8      Presc = 8
+Arrivals: VT 1..350; short diagnosis DD 1..2
+
+What it tests:
+    - Diagnosis is fast, so cars pile up in the MB/EB waiting lists instead:
+      MB utilization is near 100%.
+    - FS cars avoid the long MB queue by choosing the waiting list with the
+      minimum total service time, then come back for MB later; the
+      "FS vs SS average WT" line shows the effect.
+    - One wash bay holding up to 4 cars at once: it stays in the free WB list
+      until it is full and returns when one place frees up.
+
+----------------------------------------------------------------------------------
+File5_300cars.txt  -  RUSH-HOUR BURSTS OF MOSTLY LATE CARS
+----------------------------------------------------------------------------------
+Bays: 4 DU, 3 MU, 3 EU, 2 WU (WB_Cap = 2)     Pcancel = 15     Presc = 5
+Arrivals: 5 bursts (around timesteps 3, 35, 70, 105, 140), ~60 cars each, many
+          cars arriving in the same timestep; 60% late, 15% early, 25% on time
+
+What it tests:
+    - Many cars with the same VT are moved out of IDLE in the same timestep.
+    - The LATE list grows to more than 30 cars during the bursts.
+    - The late-car rules under pressure: a late car waits until 3 on-time cars
+      have entered REDY after it arrived, and at most 2 late cars move per step,
+      so the LATE list grows during each burst.
+    - Long LATE waits plus Pcancel = 15 give many LATE cancellations.
+    - After the last burst no on-time car can arrive any more; the late cars
+      are then released (still 2 per timestep) so the simulation ends.
+
+----------------------------------------------------------------------------------
+File6_350cars.txt  -  SPARSE, MOSTLY EARLY ARRIVALS, NO CANCEL / NO RESCHEDULE
+----------------------------------------------------------------------------------
+Bays: 3 DU, 3 MU, 2 EU, 2 WU (WB_Cap = 2)     Pcancel = 0      Presc = 0
+Arrivals: VT 1..400 spread out; 80% early (PT = VT + 5..25), 5% late, 15% on time
+
+What it tests:
+    - Edge case Pcancel = 0 and Presc = 0: no car is ever cancelled or
+      rescheduled (all 350 cars finish, cancellation and rescheduling rates 0%).
+    - ERLY is sorted by PT, not by arrival order.
+    - REDY is often empty with no on-time arrival, so the rule "move up to 3 cars
+      from the top of ERLY to REDY" fires many times (early cars appear in REDY
+      before their PT in interactive mode).
+    - Largest file (350 cars) for performance.
+
+----------------------------------------------------------------------------------
+Bonus_20cars.txt  -  BONUS: VIP CARS, COMBO OVERHAUL, MOBILE RESCUE UNIT
+----------------------------------------------------------------------------------
+Bays: 2 DU, 1 MU, 1 EU, 1 WU (WB_Cap = 2), 1 RB with speed 5 km/timestep
+Pcancel = 5     Presc = 10
+Only 1 MB, 1 EB and 1 RB, so the bonus cars compete and every bonus list fills
+up during the run (easy to follow in interactive mode, bonus lists at the bottom).
+
+    - VIP (C2, C6, C9, C12, C15, C18; tiers 1..5, no number = tier 3):
+      go straight to the VIP REDY list even if early (C6) or late (C9), are
+      diagnosed before regular cars, never cancel, and wait in the VIP MB/EB/WB
+      lists, which are served before the regular lists. Priority = tier, then
+      earlier PT, then earlier VT.
+    - COMBO (C3 4 steps, C7 default 6, C16 5): after diagnosis they wait FCFS
+      in the COMBO list until an MB AND an EB are free at the same timestep,
+      take both for the combo time, then finish (no service list).
+    - REMOTE (C4 25 km, C10 7 km, C13 12 km, C20 40 km): VT = PT = request
+      time; they wait FCFS in RMOT for the rescue bay. Travel = ceil(km / 5),
+      counted as waiting; the repair on site takes DD, counted as service.
+      Example: C10 requests at t = 3, the RB is busy with C4 until t = 9,
+      travel ceil(7/5) = 2 + DD 2 -> FT = 13 (TW 8, TS 2).
+    - The output tags bonus cars after the state, adds RB utilization, and a
+      Bonus Statistics block compares VIP / COMBO / remote / normal waiting.
+      Typical run: VIP average WT is far below the normal cars' average WT.
+
+----------------------------------------------------------------------------------
+Which file tests which scenario (summary)
+----------------------------------------------------------------------------------
+Scenario                                      F1   F2   F3   F4   F5   F6
+Cancellation of LATE cars                     X    X    X    X    X
+Cancellation after diagnosis                  X    X    X    X    X
+Early rescheduling (back to IDLE)             X    X    X    X    X
+Pcancel = 0 / Presc = 0                                                X
+Early car waits until PT                      X    X    X    X    X    X
+Pull up to 3 ERLY cars when REDY is idle      X    X                   X
+Late car waits for 3 on-time cars             X    X    X    X    X
+Max 2 late cars per timestep (LATE builds up)                     X
+Diagnosis bottleneck (REDY build-up)                    X
+Service bottleneck (WAIT build-up)                           X    X
+Wash bay capacity > 1                         X    X    X    X    X    X
+SS and FS service sequences                   X    X    X    X    X    X
+Many cars with the same VT                                        X
+Bonus VIP / COMBO / Remote rescue             -> Bonus_20cars.txt
+
+The file testing most scenarios is File1_100cars.txt (with File5 for the
+late-car rules under heavy load).
